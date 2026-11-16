@@ -1,0 +1,81 @@
+# Builds the app on GitHub's servers and publishes it with GitHub Pages.
+# Two ways to use it:
+#  1) The whole project is in the repository (normal git push), or
+#  2) Only trading-journal.zip is in the repository (upload it from a phone browser); this
+#     workflow unzips it first.
+name: Build and publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Find the project folder
+        id: find
+        run: |
+          if [ -f trading-journal.zip ]; then
+            unzip -q -o trading-journal.zip -d _src
+            echo "dir=_src/trading-journal" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Work out the web address prefix
+        id: base
+        run: |
+          REPO="${GITHUB_REPOSITORY#*/}"
+          case "$REPO" in
+            *.github.io) echo "path=" >> "$GITHUB_OUTPUT" ;;
+            *) echo "path=/$REPO" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Install packages
+        run: cd "${{ steps.find.outputs.dir }}" && npm install
+
+      # These two do not stop the publish if they fail, but a red mark here tells you the logic
+      # or the storage layer has a problem. Open the step to read why.
+      - name: Test the logic
+        continue-on-error: true
+        run: cd "${{ steps.find.outputs.dir }}" && npm test
+
+      - name: Test the storage layer (Dexie)
+        continue-on-error: true
+        run: cd "${{ steps.find.outputs.dir }}" && npm run test:dexie
+
+      - name: Build the app
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.base.outputs.path }}
+        run: cd "${{ steps.find.outputs.dir }}" && npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ steps.find.outputs.dir }}/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

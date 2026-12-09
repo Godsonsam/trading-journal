@@ -1,0 +1,34 @@
+{
+  "name": "trading-journal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "npx serve out",
+    "test": "node --test \"test/*.test.ts\"",
+    "test:dexie": "node --test \"test/dexie/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.core.json",
+    "typecheck:app": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "next": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "dexie": "latest",
+    "recharts": "latest",
+    "konva": "latest",
+    "tailwindcss": "latest",
+    "@tailwindcss/postcss": "latest",
+    "postcss": "latest",
+    "tesseract.js": "latest"
+  },
+  "devDependencies": {
+    "typescript": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@types/node": "latest",
+    "fake-indexeddb": "latest"
+  }
+}

@@ -168,6 +168,7 @@ test('markdown: blocks and inline, and HTML stays plain text', () => {
 
 // ---------- items added after a trade was saved ----------
 import { validateTradeForSave } from '../src/core/validate.ts';
+import { gateOf } from '../src/core/gate.ts';
 
 test('checklist item added after a trade was saved does not apply to that trade', () => {
   const strat = strategy({
@@ -176,7 +177,9 @@ test('checklist item added after a trade was saved does not apply to that trade'
   const old = trade({ savedAt: '2026-11-10T09:00:00Z', result: 'Loss', exit: 1.095, checklistChecked: ['c1'] });
   assert.equal(validateTradeForSave(old, strat, { isNew: false }).ok, true);
   assert.deepEqual(diagnoseLoss(old, strat, [])!.findings.map((f) => f.kind), []);
-  // a brand-new trade (no savedAt yet) must still tick it
+  // a brand-new trade (no savedAt yet) is judged on it: unticked is recorded as missing, not blocked
   const fresh = trade({ checklistChecked: ['c1'] });
-  assert.equal(validateTradeForSave(fresh, strat, { isNew: true }).ok, false);
+  assert.equal(validateTradeForSave(fresh, strat, { isNew: true }).ok, true);
+  assert.deepEqual(gateOf(fresh, strat).missing.map((c) => c.id), ['c2']);
+  assert.deepEqual(gateOf(old, strat).missing, []);
 });

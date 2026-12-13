@@ -1,6 +1,7 @@
 'use client';
 // Home: the gate. What you promised yourself before every trade comes first,
-// then your rule-keeping record, which is counted only from your own answers.
+// then your record. A trade is clean when every checklist item was ticked and every rule followed,
+// counted only from your own entries.
 import { useMemo } from 'react';
 import { dayStrip, ruleStreak, rulesKept } from '../core/discipline.ts';
 import { calcRates, equityCurve } from '../core/stats.ts';
@@ -27,9 +28,9 @@ export function HomeTab({ onNewTrade, onOpenStrategies, onOpenTrades }: { onNewT
   const selected = store.strategies.find((s) => s.id === store.selectedStrategyId);
   const now = useMemo(() => new Date(), []);
 
-  const streak = useMemo(() => ruleStreak(store.trades), [store.trades]);
-  const kept = useMemo(() => rulesKept(store.trades, 30, now), [store.trades, now]);
-  const strip = useMemo(() => dayStrip(store.trades, 14, now), [store.trades, now]);
+  const streak = useMemo(() => ruleStreak(store.trades, store.strategies), [store.trades, store.strategies]);
+  const kept = useMemo(() => rulesKept(store.trades, store.strategies, 30, now), [store.trades, store.strategies, now]);
+  const strip = useMemo(() => dayStrip(store.trades, store.strategies, 14, now), [store.trades, store.strategies, now]);
   const month = useMemo(() => calcRates(store.trades.filter((t) => Date.parse(t.openedAt) >= now.getTime() - 30 * 86_400_000)), [store.trades, now]);
   const curve = useMemo(() => equityCurve(store.trades, 'R').points.slice(-30).map((p) => p.value), [store.trades]);
   const recent = useMemo(() => [...store.trades].sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt)).slice(0, 3), [store.trades]);
@@ -89,12 +90,12 @@ export function HomeTab({ onNewTrade, onOpenStrategies, onOpenTrades }: { onNewT
           <div className="kpi">
             <div className="flex items-center gap-1" style={{ color: 'var(--brand-text)' }}><Icon name="bolt" size={16} strokeWidth={2.2} /></div>
             <p className="kpi-num display num" style={{ marginTop: 4 }}>{streak}</p>
-            <p className="kpi-label">Rule streak</p>
+            <p className="kpi-label">Clean streak</p>
           </div>
           <div className="kpi">
             <div style={{ color: 'var(--brand-text)' }}><Icon name="shield" size={16} strokeWidth={2.2} /></div>
             <p className="kpi-num display num" style={{ marginTop: 4 }}>{kept.rate === null ? '-' : `${Math.round(kept.rate * 100)}%`}</p>
-            <p className="kpi-label">Rules kept, 30 days</p>
+            <p className="kpi-label">Clean trades, 30 days</p>
           </div>
           <div className="kpi">
             <div style={{ color: 'var(--brand-text)' }}><Icon name="target" size={16} strokeWidth={2.2} /></div>
@@ -103,7 +104,7 @@ export function HomeTab({ onNewTrade, onOpenStrategies, onOpenTrades }: { onNewT
           </div>
         </div>
         <p className="text-muted text-xs" style={{ margin: '8px 2px 0' }}>
-          Streak and rules kept count trades you logged by hand with at least one hard rule answered
+          A clean trade has every checklist item ticked and every rule followed. Counted from trades you logged by hand
           {kept.checked ? ` (${kept.checked} in the last 30 days)` : ''}.
         </p>
       </section>
@@ -113,13 +114,13 @@ export function HomeTab({ onNewTrade, onOpenStrategies, onOpenTrades }: { onNewT
         <div className="flex items-center justify-between" style={{ marginBottom: 12 }}>
           <p className="display" style={{ fontSize: 18, fontWeight: 800 }}>Last 14 days</p>
           <div className="flex items-center gap-3 text-xs text-muted" style={{ fontWeight: 600 }}>
-            <span className="flex items-center gap-1"><span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--brand)' }} />Rules kept</span>
-            <span className="flex items-center gap-1"><span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--loss)' }} />Broken</span>
+            <span className="flex items-center gap-1"><span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--brand)' }} />Clean</span>
+            <span className="flex items-center gap-1"><span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--loss)' }} />Gaps</span>
           </div>
         </div>
-        <div className="strip" role="img" aria-label="Rule-keeping for each of the last 14 days">
+        <div className="strip" role="img" aria-label="Clean or not clean for each of the last 14 days">
           {strip.map((d, i) => (
-            <div key={d.date} className="day" data-state={d.state} data-today={i === strip.length - 1} title={`${d.date}: ${d.state === 'none' ? 'no rule-checked trades' : d.state === 'clean' ? 'every rule kept' : 'a rule was broken'}`} />
+            <div key={d.date} className="day" data-state={d.state} data-today={i === strip.length - 1} title={`${d.date}: ${d.state === 'none' ? 'no counted trades' : d.state === 'clean' ? 'every item ticked and every rule followed' : 'something was missing or a rule was broken'}`} />
           ))}
         </div>
         {curve.length >= 2 && (

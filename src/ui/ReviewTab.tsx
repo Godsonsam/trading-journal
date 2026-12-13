@@ -28,12 +28,14 @@ export function ReviewTab() {
         <p className="display" style={{ fontSize: 18, fontWeight: 800 }}>{s.total} trade{s.total === 1 ? '' : 's'}: {s.wins} wins, {s.losses} losses, {s.breakevens} breakeven</p>
         {s.pnlTradeCount > 0 && <p className="text-sm">P/L entered on {s.pnlTradeCount} trades: {Number(s.pnl.toFixed(2))}</p>}
         <p className="text-sm">Trades with a broken hard rule: {s.tradesWithBrokenRules}</p>
+        <p className="text-sm">Trades with a checklist item not confirmed: {s.tradesWithMissing}</p>
+        {s.topMissing.length > 0 && <p className="text-sm">Missed most often: {s.topMissing.map((m) => `${m.text} (${m.count})`).join(', ')}</p>}
         {s.topEmotions.length > 0 && <p className="text-sm">Most tagged emotions: {s.topEmotions.map((e) => `${e.tag} (${e.count})`).join(', ')}</p>}
       </div>
 
       {review.rows.length === 0 && <div className="card"><Empty icon="clock" title={`No trades in the last ${days} days`}><p>Nothing to reflect on yet.</p></Empty></div>}
 
-      {review.rows.map(({ trade: t, strategyName, r, brokenRules }) => (
+      {review.rows.map(({ trade: t, strategyName, r, brokenRules, missingCriteria, unansweredRules }) => (
         <div key={t.id} className="card space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="display" style={{ fontSize: 18, fontWeight: 800 }}>{t.instrument} <span className="text-muted" style={{ fontSize: 14, fontWeight: 600 }}>{t.direction}</span></span>
@@ -53,7 +55,9 @@ export function ReviewTab() {
               {t.thoughtProcess.trim() ? <Md text={t.thoughtProcess} /> : <p className="text-sm text-muted">No thought process written.</p>}
             </div>
           </div>
+          {missingCriteria.length > 0 && <p className="text-sm text-warn">Not confirmed before entry: {missingCriteria.join('; ')}</p>}
           {brokenRules.length > 0 && <p className="text-sm text-bad">Rules broken: {brokenRules.join('; ')}</p>}
+          {unansweredRules.length > 0 && <p className="text-sm text-muted">Rules not answered: {unansweredRules.join('; ')}</p>}
         </div>
       ))}
     </div>

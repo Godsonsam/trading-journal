@@ -92,10 +92,13 @@ export function TradeForm({ initial, onDone }: { initial?: Trade; onDone: (saved
   const rules = (strategy?.hardRules ?? []).filter((r) => appliesTo(r, probe));
   const issueFields = useMemo(() => new Set(issues.map((i) => i.field)), [issues]);
 
-  // Gate progress: ticked checklist items plus answered rules.
+  // Gate progress: ticked checklist items plus rules marked followed. Saving is never blocked by
+  // the gate. Whatever is not confirmed is recorded as missing and used in diagnosis and review.
   const gateTotal = checklist.length + rules.length;
-  const gateDone = checklist.filter((c) => draft.checklistChecked.includes(c.id)).length + rules.filter((r) => !!draft.ruleStatus[r.id]).length;
+  const gateDone = checklist.filter((c) => draft.checklistChecked.includes(c.id)).length + rules.filter((r) => draft.ruleStatus[r.id] === 'followed').length;
   const gateOpen = gateDone === gateTotal;
+  const gateBroken = rules.filter((r) => draft.ruleStatus[r.id] === 'broken').length;
+  const gateGaps = gateTotal - gateDone;
 
   // When editing, load this trade's screenshots.
   useEffect(() => {
@@ -280,7 +283,7 @@ export function TradeForm({ initial, onDone }: { initial?: Trade; onDone: (saved
               <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
                 <p className="display" style={{ fontSize: 20, fontWeight: 800 }}>The gate</p>
                 <span className="num" style={{ fontWeight: 800, color: gateOpen ? 'var(--win)' : 'var(--brand-text)' }}>
-                  {gateTotal === 0 ? 'Open' : gateOpen ? 'Open' : `${gateDone} of ${gateTotal}`}
+                  {gateTotal === 0 ? 'Open' : gateOpen ? 'All confirmed' : `${gateDone} of ${gateTotal} confirmed`}
                 </span>
               </div>
               <div className="gate-bar" aria-hidden="true">
@@ -290,13 +293,13 @@ export function TradeForm({ initial, onDone }: { initial?: Trade; onDone: (saved
 
             {checklist.length > 0 && (
               <div>
-                <p className="label">Confirm each one before you enter</p>
+                <p className="label">Tick what you confirmed before entering. Anything unticked is saved as missing.</p>
                 <div className="space-y-2">
                   {checklist.map((item) => {
                     const on = draft.checklistChecked.includes(item.id);
                     return (
                       <button
-                        key={item.id} type="button" role="checkbox" aria-checked={on} className="gate-row" data-on={on} data-bad={!on && issueFields.has(`checklist:${item.id}`)}
+                        key={item.id} type="button" role="checkbox" aria-checked={on} className="gate-row" data-on={on}
                         onClick={() => set('checklistChecked', on ? draft.checklistChecked.filter((x) => x !== item.id) : [...draft.checklistChecked, item.id])}
                       >
                         <span className="gate-box"><Icon name="check" size={16} strokeWidth={3} /></span>
@@ -310,10 +313,10 @@ export function TradeForm({ initial, onDone }: { initial?: Trade; onDone: (saved
 
             {rules.length > 0 && (
               <div>
-                <p className="label">Hard rules: did you follow each one?</p>
+                <p className="label">Hard rules: followed or broken? Left blank, it is saved as not answered.</p>
                 <div className="space-y-3">
                   {rules.map((r) => (
-                    <div key={r.id} className="card-flat" style={issueFields.has(`hardRules:${r.id}`) ? { outline: '2px solid var(--loss)' } : undefined}>
+                    <div key={r.id} className="card-flat"> 
                       <p style={{ fontWeight: 600, marginBottom: 8 }}>{r.text}</p>
                       <Seg
                         ariaLabel={`Rule: ${r.text}`} value={(draft.ruleStatus[r.id] ?? '') as RuleStatus}
@@ -325,7 +328,12 @@ export function TradeForm({ initial, onDone }: { initial?: Trade; onDone: (saved
                 </div>
               </div>
             )}
-            {checklist.length === 0 && rules.length === 0 && <p className="text-sm text-muted">This strategy has no checklist or rules, so nothing is enforced.</p>}
+            {gateGaps > 0 && (
+              <p className="text-sm text-warn" role="status" style={{ fontWeight: 600 }}>
+                {gateGaps} not confirmed{gateBroken ? ` (${gateBroken} rule${gateBroken === 1 ? '' : 's'} broken)` : ''}. You can still save. They will be recorded and shown in your loss diagnosis and review.
+              </p>
+            )}
+            {checklist.length === 0 && rules.length === 0 && <p className="text-sm text-muted">This strategy has no checklist or rules, so there is nothing to confirm.</p>}
           </>
         )}
       </section>
@@ -437,8 +445,8 @@ export function TradeForm({ initial, onDone }: { initial?: Trade; onDone: (saved
       {saveError && <p className="text-loss text-sm" role="alert">{saveError}</p>}
       <div className="space-y-3">
         <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={save}>
-          <Icon name={gateOpen ? 'check' : 'lock'} size={20} strokeWidth={2.4} />
-          {busy ? 'Saving...' : gateOpen ? 'Save trade' : `Complete the gate to save (${gateDone}/${gateTotal})`}
+          <Icon name="check" size={20} strokeWidth={2.4} />
+          {busy ? 'Saving...' : gateOpen ? 'Save trade' : `Save trade (${gateGaps} not confirmed)`}
         </button>
         <button type="button" className="btn btn-quiet btn-block" onClick={() => onDone()}>Cancel</button>
       </div>

@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { filterTrades, type TradeFilter } from '../core/filter.ts';
+import { neglectedCriteria } from '../core/gate.ts';
 import { bestConditions, byCondition, bySession, byStrategy, calcRates, equityCurve } from '../core/stats.ts';
 import { Empty, FilterBar, RATE_HEAD, RateCells, SectionTitle } from './Controls.tsx';
 import { useStore } from './store.tsx';
@@ -16,6 +17,7 @@ export function AnalysisTab() {
   const overall = calcRates(trades);
   const curve = useMemo(() => equityCurve(trades, unit), [trades, unit]);
   const chartData = curve.points.map((p, i) => ({ n: i + 1, value: Number(p.value.toFixed(2)), date: p.openedAt.slice(0, 10) }));
+  const neglect = useMemo(() => neglectedCriteria(trades, store.strategies), [trades, store.strategies]);
   const best = useMemo(() => bestConditions(trades, store.strategies, 3), [trades, store.strategies]);
 
   if (store.trades.length === 0) return <div className="card"><Empty icon="chart" title="Nothing to analyse yet"><p>Log some trades and your numbers appear here.</p></Empty></div>;
@@ -72,6 +74,35 @@ export function AnalysisTab() {
       {table('By strategy', byStrategy(trades), (k) => names.get(k) ?? k)}
       {table('By session', bySession(trades), (k) => k)}
       {table('By market condition', byCondition(trades), (k) => k)}
+
+      <div className="card space-y-3">
+        <div>
+          <p className="display" style={{ fontSize: 17, fontWeight: 800 }}>What you neglect</p>
+          <p className="text-xs text-muted">Checklist items you left unticked and rules you broke or did not answer, most missed first, with how those trades turned out.</p>
+        </div>
+        {neglect.length === 0 && <p className="text-sm text-muted">No trades with a checklist or rules logged by hand yet.</p>}
+        {neglect.map((r) => {
+          const small = r.whenMissed.total < 3 || r.whenKept.total < 3;
+          const line = (x: typeof r.whenMissed) => (x.total ? `${x.wins}W ${x.losses}L ${x.breakevens}BE (${Math.round(x.winRate * 100)}% win)` : 'no trades');
+          return (
+            <div key={`${r.strategyId}|${r.itemId}`} className="card-flat" style={r.missed === 0 ? { opacity: 0.7 } : undefined}>
+              <p style={{ fontWeight: 700 }}>{r.text}{small && r.missed > 0 ? ' *' : ''}</p>
+              <p className="text-xs text-muted">{r.strategyName} · {r.kind === 'rule' ? 'hard rule' : 'checklist'}</p>
+              <p className="text-sm" style={{ marginTop: 4 }}>
+                <span style={{ fontWeight: 700, color: r.missed ? 'var(--loss)' : 'var(--win)' }}>{r.missed === 0 ? 'Never missed' : `Missed ${r.missed} of ${r.applied}`}</span>
+                {r.missed > 0 && r.kind === 'rule' && ' (broken or not answered)'}
+              </p>
+              {r.missed > 0 && (
+                <div className="text-sm text-muted" style={{ marginTop: 2 }}>
+                  <p>When missed: {line(r.whenMissed)}</p>
+                  <p>When kept: {line(r.whenKept)}</p>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {neglect.some((r) => r.missed > 0 && (r.whenMissed.total < 3 || r.whenKept.total < 3)) && <p className="text-xs text-muted">* fewer than 3 trades on one side: too few to trust.</p>}
+      </div>
 
       <div className="card overflow-x-auto">
         <p className="display" style={{ fontSize: 17, fontWeight: 800, marginBottom: 2 }}>Which strategy works under which condition</p>

@@ -1,14 +1,15 @@
 // Loss diagnosis. Every finding quotes evidence from what the trader entered:
-// recorded rule status, ticked checklist, prices, emotion tags, or their own notes.
+// recorded rule status, unticked checklist items, prices, emotion tags, or their own notes.
 // Nothing is guessed from outside data.
 import { NEGATIVE_EMOTIONS } from './constants.ts';
 import { calcRates, rMultiple } from './stats.ts';
-import { appliesTo } from './validate.ts';
+import { gateOf } from './gate.ts';
 import type { Strategy, Trade } from './types.ts';
 
 export type FindingKind =
   | 'rule_broken'
   | 'checklist_incomplete'
+  | 'rule_unanswered'
   | 'missing_stop'
   | 'exit_beyond_stop'
   | 'direction_mismatch'
@@ -75,18 +76,32 @@ export function diagnoseLoss(trade: Trade, strategy: Strategy | undefined, histo
         });
       }
     }
-    // 2. Checklist items not ticked (possible on imported or edited trades).
-    const ticked = new Set(trade.checklistChecked);
-    for (const item of strategy.checklist) {
-      if (!appliesTo(item, trade)) continue;
-      if (!ticked.has(item.id)) {
-        findings.push({
-          kind: 'checklist_incomplete',
-          severity: 'high',
-          evidence: `Checklist item not ticked: "${item.text}".`,
-          recommendation: 'Entering without this confirmation is outside your own process. Only enter once every item is confirmed.',
-        });
+    // 2. Checklist items not ticked: what was missing before the trade. The trader can save with
+    // items unticked, so this is recorded evidence, not an error. Their own history shows whether
+    // skipping the same item keeps costing them.
+    const gate = gateOf(trade, strategy);
+    for (const item of gate.missing) {
+      const skipped = others.filter((t) => t.strategyId === strategy.id && gateOf(t, strategy).missing.some((m) => m.id === item.id));
+      let evidence = `Not confirmed before entry: "${item.text}".`;
+      if (skipped.length >= 3) {
+        const r = calcRates(skipped);
+        evidence += ` You also skipped it on ${skipped.length} other trades; ${r.losses} of those lost (${Math.round(r.lossRate * 100)}%).`;
       }
+      findings.push({
+        kind: 'checklist_incomplete',
+        severity: 'high',
+        evidence,
+        recommendation: 'Entering without this confirmation is outside your own process. Wait until it is confirmed, or remove it from the checklist if you no longer need it.',
+      });
+    }
+    // Hard rules with no answer: not claimed broken, but not confirmed followed either.
+    for (const rule of gate.unanswered) {
+      findings.push({
+        kind: 'rule_unanswered',
+        severity: 'medium',
+        evidence: `You did not record whether you followed the hard rule: "${rule.text}".`,
+        recommendation: 'Answer every rule on every trade so a loss can be separated from a rule break.',
+      });
     }
     // 3. Direction against the strategy's stated preference.
     if (strategy.directionPreference !== 'Both' && strategy.directionPreference !== trade.direction) {
@@ -186,7 +201,7 @@ export function diagnoseLoss(trade: Trade, strategy: Strategy | undefined, histo
   if (findings.length > 0) {
     summary = `${findings.length} issue${findings.length === 1 ? '' : 's'} found in your own entries for this loss.`;
   } else {
-    summary = 'Your entries show no broken rule, incomplete checklist, stop problem or warning language for this trade, so it looks like the strategy taking a normal loss.';
+    summary = 'Your entries show no broken rule, missing checklist item, stop problem or warning language for this trade, so it looks like the strategy taking a normal loss.';
     if (record && record.total > 0) {
       summary += ` Your record with "${strategy!.name}" on other trades: ${record.wins} wins from ${record.total} (${Math.round(record.winRate * 100)}%).`;
     }

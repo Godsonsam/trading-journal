@@ -1,5 +1,6 @@
 // CSV export and a small RFC 4180 parser (quotes, doubled quotes, embedded newlines, CRLF, BOM).
 // The parser is generic on purpose: broker/platform column layouts are NOT assumed here.
+import { gateOf } from './gate.ts';
 import { rMultiple } from './stats.ts';
 import type { Strategy, Trade } from './types.ts';
 
@@ -25,7 +26,7 @@ const TRADE_COLUMNS = [
   'id', 'openedAt', 'instrument', 'direction', 'strategy', 'entry', 'exit', 'stopLoss', 'takeProfit',
   'positionSize', 'riskAmount', 'pnl', 'rMultiple', 'result', 'session', 'conditionTags', 'conditionNotes',
   'thoughtProcess', 'emotionsBefore', 'emotionsBeforeNotes', 'emotionsDuring', 'emotionsDuringNotes',
-  'emotionsAfter', 'emotionsAfterNotes', 'checklistTicked', 'rulesBroken', 'screenshots',
+  'emotionsAfter', 'emotionsAfterNotes', 'checklistTicked', 'checklistMissing', 'rulesBroken', 'screenshots',
 ];
 
 export function tradesToCsv(trades: Trade[], strategies: Strategy[]): string {
@@ -46,7 +47,7 @@ export function tradesToCsv(trades: Trade[], strategies: Strategy[]): string {
         cell(list(t.emotions.before.tags), true), cell(t.emotions.before.notes, true),
         cell(list(t.emotions.during.tags), true), cell(t.emotions.during.notes, true),
         cell(list(t.emotions.after.tags), true), cell(t.emotions.after.notes, true),
-        cell(`${t.checklistChecked.length}/${s?.checklist.length ?? '?'}`), cell(list(broken), true), cell(t.screenshotIds.length),
+        cell(`${t.checklistChecked.length}/${s?.checklist.length ?? '?'}`), cell(list(gateOf(t, s).missing.map((c) => c.text)), true), cell(list(broken), true), cell(t.screenshotIds.length),
       ]),
     );
   }

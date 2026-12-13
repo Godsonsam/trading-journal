@@ -1,23 +1,29 @@
 // Discipline figures for the home screen. Everything here is counted from what the trader entered:
-// the followed/broken answer given for each hard rule on each trade. Nothing is estimated.
+// the checklist ticks and the followed/broken answer for each hard rule on each trade.
 //
-// Which trades count: trades logged by hand that have at least one rule answer. Imported trades
-// and trades from strategies with no hard rules say nothing about rule-keeping, so they are skipped.
-import type { Trade } from './types.ts';
+// A trade is CLEAN when every checklist item was ticked and every hard rule was followed.
+// A trade with an unticked item, a broken rule, or an unanswered rule is NOT clean.
+// Which trades count: trades logged by hand whose strategy had at least one item or rule that
+// applied. Imported trades carry no ticks or answers, so they are skipped.
+import { gateOf } from './gate.ts';
+import type { Strategy, Trade } from './types.ts';
 
-const counts = (t: Trade) => t.source !== 'import' && Object.keys(t.ruleStatus).length > 0;
-const isClean = (t: Trade) => !Object.values(t.ruleStatus).includes('broken');
-
-/** Trades that count, newest first. */
-function checked(trades: Trade[]): Trade[] {
-  return trades.filter(counts).sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt));
+/** Trades that count, newest first, each paired with whether it was clean. */
+function checked(trades: Trade[], strategies: Strategy[]): { t: Trade; clean: boolean }[] {
+  const byId = new Map(strategies.map((s) => [s.id, s]));
+  const out: { t: Trade; clean: boolean }[] = [];
+  for (const t of trades) {
+    const g = gateOf(t, byId.get(t.strategyId));
+    if (g.counts) out.push({ t, clean: g.clean });
+  }
+  return out.sort((a, b) => Date.parse(b.t.openedAt) - Date.parse(a.t.openedAt));
 }
 
-/** How many of the most recent counted trades in a row had every hard rule followed. */
-export function ruleStreak(trades: Trade[]): number {
+/** How many of the most recent counted trades in a row were clean. */
+export function ruleStreak(trades: Trade[], strategies: Strategy[]): number {
   let n = 0;
-  for (const t of checked(trades)) {
-    if (!isClean(t)) break;
+  for (const { clean } of checked(trades, strategies)) {
+    if (!clean) break;
     n++;
   }
   return n;
@@ -26,19 +32,19 @@ export function ruleStreak(trades: Trade[]): number {
 export interface KeptRate {
   /** Counted trades in the window. */
   checked: number;
-  /** Of those, trades with no broken rule. */
+  /** Of those, clean trades. */
   clean: number;
   /** clean / checked as a fraction, or null when nothing was checked. */
   rate: number | null;
 }
 
-export function rulesKept(trades: Trade[], days: number, now: Date = new Date()): KeptRate {
+export function rulesKept(trades: Trade[], strategies: Strategy[], days: number, now: Date = new Date()): KeptRate {
   const from = now.getTime() - days * 86_400_000;
-  const inWindow = checked(trades).filter((t) => {
+  const inWindow = checked(trades, strategies).filter(({ t }) => {
     const ts = Date.parse(t.openedAt);
     return ts >= from && ts <= now.getTime();
   });
-  const clean = inWindow.filter(isClean).length;
+  const clean = inWindow.filter((x) => x.clean).length;
   return { checked: inWindow.length, clean, rate: inWindow.length ? clean / inWindow.length : null };
 }
 
@@ -55,16 +61,16 @@ const p2 = (n: number) => String(n).padStart(2, '0');
 export const localDayKey = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 
 /**
- * One cell per day, oldest first, ending today. 'broken' if any counted trade that day broke a rule,
- * 'clean' if there were counted trades and none broke a rule, 'none' if there were no counted trades.
+ * One cell per day, oldest first, ending today. 'broken' if any counted trade that day was not clean,
+ * 'clean' if there were counted trades and all were clean, 'none' if there were no counted trades.
  */
-export function dayStrip(trades: Trade[], days: number, now: Date = new Date()): DayCell[] {
+export function dayStrip(trades: Trade[], strategies: Strategy[], days: number, now: Date = new Date()): DayCell[] {
   const byDay = new Map<string, { n: number; broken: boolean }>();
-  for (const t of trades.filter(counts)) {
+  for (const { t, clean } of checked(trades, strategies)) {
     const k = localDayKey(new Date(t.openedAt));
     const e = byDay.get(k) ?? { n: 0, broken: false };
     e.n++;
-    if (!isClean(t)) e.broken = true;
+    if (!clean) e.broken = true;
     byDay.set(k, e);
   }
   const cells: DayCell[] = [];

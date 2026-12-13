@@ -2,6 +2,7 @@
 // answers, and every number in an answer is computed from the user's own strategies and trades.
 // If there is not enough data it says so instead of guessing.
 import { diagnoseLoss, type FindingKind } from './diagnose.ts';
+import { neglectedCriteria } from './gate.ts';
 import { buildReview } from './review.ts';
 import { bestConditions, calcRates, groupRates, bySession, type Rates } from './stats.ts';
 import type { Strategy, Trade } from './types.ts';
@@ -29,7 +30,8 @@ export function strategyReminder(s: Strategy): string {
 
 const KIND_LABEL: Record<FindingKind, string> = {
   rule_broken: 'a hard rule was broken',
-  checklist_incomplete: 'the checklist was not complete',
+  checklist_incomplete: 'a checklist item was not confirmed before entry',
+  rule_unanswered: 'a hard rule was left unanswered',
   missing_stop: 'no stop loss was recorded',
   exit_beyond_stop: 'the exit was beyond the stop',
   direction_mismatch: 'direction did not match the strategy',
@@ -48,6 +50,18 @@ export function answerQuestion(question: string, ctx: AssistantContext): string 
 
   if (ctx.trades.length === 0 && !has(q, ['checklist', 'rule', 'remind'])) {
     return 'There are no trades in your journal yet, so I have nothing to analyse. Log a trade and ask again.';
+  }
+
+  // Neglected criteria: checklist items not ticked and rules not followed.
+  if (has(q, ['neglect', 'skip', 'missing', 'not confirm', 'forget', 'forgot', 'unticked'])) {
+    const rows = neglectedCriteria(scoped, ctx.strategies).filter((r) => r.missed > 0).slice(0, 5);
+    if (rows.length === 0) return `Nothing in ${scopeLabel} has been left unticked or broken. Every checklist item and rule you logged was kept.`;
+    const lines = [`Scope: ${scopeLabel}.`, '', '**What you miss most often before a trade:**'];
+    for (const r of rows) {
+      lines.push(`- "${r.text}": missed on ${r.missed} of ${r.applied} trades. When missed: ${record(r.whenMissed)}. When kept: ${record(r.whenKept)}.`);
+    }
+    if (rows.some((r) => r.whenMissed.total < 3 || r.whenKept.total < 3)) lines.push('', 'Small sample: fewer than 3 trades on one side for some lines, so treat the comparison with caution.');
+    return lines.join('\n');
   }
 
   // Discipline: rule breaks.
@@ -159,6 +173,7 @@ export function answerQuestion(question: string, ctx: AssistantContext): string 
     '- "Which strategy performs best?"',
     '- "How do I do by session / market condition / emotion?"',
     '- "Did I break my rules?"',
+    '- "What do I neglect before a trade?"',
     '- "Summary of this week / this month"',
     '- "Give me feedback"',
   ].join('\n');

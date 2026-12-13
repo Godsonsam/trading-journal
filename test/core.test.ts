@@ -121,16 +121,11 @@ test('filterTrades: AND across dimensions, OR within', () => {
 });
 
 // ---------- validation ----------
-test('save is blocked until every checklist item is ticked', () => {
-  const res = validateTradeForSave(trade({ checklistChecked: ['c1'] }), strategy, { isNew: true });
-  assert.equal(res.ok, false);
-  assert.ok(res.errors.some((e) => e.field === 'checklist:c2'));
-  assert.equal(validateTradeForSave(trade(), strategy, { isNew: true }).ok, true);
-});
-
-test('each hard rule needs a followed/broken answer', () => {
-  const res = validateTradeForSave(trade({ ruleStatus: {} }), strategy, { isNew: true });
-  assert.ok(res.errors.some((e) => e.field === 'hardRules:r1'));
+test('unticked checklist items and unanswered rules do not block saving, but are warned about', () => {
+  const res = validateTradeForSave(trade({ checklistChecked: ['c1'], ruleStatus: {} }), strategy, { isNew: true });
+  assert.equal(res.ok, true);
+  assert.ok(res.warnings.some((w) => w.field === 'gate'));
+  assert.ok(!validateTradeForSave(trade(), strategy, { isNew: true }).warnings.some((w) => w.field === 'gate'));
 });
 
 test('stop/target must be on the correct side; archived strategy blocks new trades only', () => {

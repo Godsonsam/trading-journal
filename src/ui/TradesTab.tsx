@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { diagnoseLoss } from '../core/diagnose.ts';
+import { gateOf, gateProblems } from '../core/gate.ts';
 import { filterTrades, type TradeFilter } from '../core/filter.ts';
 import { rMultiple } from '../core/stats.ts';
 import type { Screenshot, Trade } from '../core/types.ts';
@@ -44,6 +45,7 @@ function TradeCard({ t, onEdit }: { t: Trade; onEdit: () => void }) {
   const [open, setOpen] = useState(false);
   const strategy = store.strategies.find((s) => s.id === t.strategyId);
   const r = rMultiple(t);
+  const gaps = useMemo(() => gateProblems(gateOf(t, strategy)), [t, strategy]);
   const diagnosis = useMemo(() => (open && t.result === 'Loss' ? diagnoseLoss(t, strategy, store.trades) : null), [open, t, strategy, store.trades]);
   return (
     <div className="card">
@@ -60,6 +62,12 @@ function TradeCard({ t, onEdit }: { t: Trade; onEdit: () => void }) {
       {open && (
         <div className="mt-4 space-y-3">
           <p className="text-sm num card-flat">Entry {t.entry}{t.exit !== null ? ` → exit ${t.exit}` : ''}{t.stopLoss !== null ? ` · SL ${t.stopLoss}` : ''}{t.takeProfit !== null ? ` · TP ${t.takeProfit}` : ''}</p>
+          {gaps.length > 0 && (
+            <div className="card-flat">
+              <p className="section-title" style={{ margin: '0 0 6px' }}>Missing before this trade</p>
+              <ul className="text-sm space-y-1">{gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+            </div>
+          )}
           {t.conditionTags.length > 0 && <p className="text-sm"><span className="text-muted" style={{ fontWeight: 600 }}>Conditions: </span>{t.conditionTags.join(', ')}{t.conditionNotes ? ` - ${t.conditionNotes}` : ''}</p>}
           {t.thoughtProcess && <Md text={t.thoughtProcess} />}
           <Phase title="Before" tags={t.emotions.before.tags} notes={t.emotions.before.notes} />

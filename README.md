@@ -8,7 +8,7 @@ Stack, all free and open source: Next.js, TypeScript, Tailwind CSS, Dexie, Recha
 
 | Part | Status |
 |---|---|
-| Logic in `src/core` (validation, stats, filters, loss diagnosis, assistant, review, backup, CSV, import, markdown) | **Tested.** 65 tests pass. |
+| Logic in `src/core` (validation, stats, filters, loss diagnosis, assistant, review, backup, CSV, import, markdown) | **Tested.** 73 tests pass. |
 | Storage contract, in-memory version | **Tested.** |
 | Storage with Dexie (`src/data/dexie-repo.ts`) | **Not run yet.** Run `npm run test:dexie` after installing. |
 | UI in `src/ui` and `app` | **Type-checked** against stand-in declarations for React, Next, Recharts and Konva. **Never compiled or opened in a browser.** Expect to fix some build errors on the first run. |
@@ -117,3 +117,13 @@ test       tests
 - **Charts and screenshot tools** (Recharts, Konva, Tesseract) were stubbed in the preview, so the equity chart, annotation and OCR screens are unseen visually.
 - Your existing data and backups still work: the backup format name and the database name were left unchanged on purpose.
 - Theme: white by default; the moon/sun button switches to dark and remembers the choice.
+
+
+## How the gate works
+
+- Saving is never blocked by the checklist. A checklist item you leave unticked is saved as **missing**.
+- Each hard rule is marked Followed or Broken. A rule left blank is saved as **not answered**.
+- Missing items and broken rules appear in: the loss diagnosis, the expanded trade card, the Review screen, Insights ("What you neglect") and the Home numbers. They are also in the trades CSV (`checklistMissing`).
+- A trade is **clean** when every checklist item was ticked and every rule followed. Home shows your clean streak, clean trades over 30 days and a 14-day strip. Imported trades carry no ticks, so they are never counted.
+- Old trades keep working: they were saved with every item ticked, so they count as clean unless a rule was broken.
+- Everything is counted from your own entries. When a loss skipped an item that you also skipped on 3 or more other trades, the diagnosis quotes those counts.

@@ -1,10 +1,9 @@
-// Save-time validation. This is where the strategy checklist is enforced.
+// Save-time validation of the trade's own details (prices, direction, strategy).
+// The checklist and hard rules are NOT enforced here: gaps are recorded, not blocked (see gate.ts).
 import type { ChecklistItem, HardRule, Strategy, Trade } from './types.ts';
+import { appliesTo, gateOf } from './gate.ts';
 
-/** A checklist item or rule added after the trade was first saved does not apply to that trade. */
-export function appliesTo(item: ChecklistItem | HardRule, trade: Trade): boolean {
-  return !item.addedAt || !trade.savedAt || item.addedAt <= trade.savedAt;
-}
+export { appliesTo };
 
 export interface Issue {
   field: string;
@@ -48,26 +47,15 @@ export function validateTradeForSave(
     errors.push({ field: 'takeProfit', message: `For a ${trade.direction} trade the take profit must be ${long ? 'above' : 'below'} entry.` });
   }
 
-  if (strategy) {
-    // Forced checklist: every item must be ticked.
-    const ticked = new Set(trade.checklistChecked);
-    for (const item of strategy.checklist) {
-      if (!appliesTo(item, trade)) continue;
-      if (!ticked.has(item.id)) {
-        errors.push({ field: `checklist:${item.id}`, message: `Checklist item not completed: "${item.text}"` });
-      }
-    }
-    // Every hard rule needs an honest answer (followed / broken). Broken is allowed;
-    // it is recorded and used by loss diagnosis.
-    for (const rule of strategy.hardRules) {
-      if (!appliesTo(rule, trade)) continue;
-      if (!trade.ruleStatus[rule.id]) {
-        errors.push({ field: `hardRules:${rule.id}`, message: `Say whether you followed the rule: "${rule.text}"` });
-      }
-    }
-  }
+  // The checklist and hard rules never block saving. Items not ticked are recorded as missing and
+  // shown in diagnosis and review (see gate.ts), so the trader can see what they neglect.
 
   // Warnings only.
+  if (strategy) {
+    const g = gateOf(trade, strategy);
+    const gaps = g.missing.length + g.broken.length + g.unanswered.length;
+    if (gaps > 0) warnings.push({ field: 'gate', message: `${gaps} gate item${gaps === 1 ? '' : 's'} not confirmed. They will be recorded.` });
+  }
   if (trade.stopLoss === null) warnings.push({ field: 'stopLoss', message: 'No stop loss recorded.' });
   if (!trade.thoughtProcess.trim()) warnings.push({ field: 'thoughtProcess', message: 'No thought process written.' });
   if (trade.exit !== null) {

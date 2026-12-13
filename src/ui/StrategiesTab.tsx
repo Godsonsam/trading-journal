@@ -101,9 +101,9 @@ function StrategyForm({ initial, onDone }: { initial?: Strategy; onDone: (saved?
         <TagPicker label="Entry types" value={entryTypes} onChange={setEntryTypes} />
       </div>
       <div className="card space-y-6">
-        <LineList label="Checklist: every item must be ticked before a trade can be saved" items={checklist} onChange={setChecklist} placeholder="e.g. Higher-timeframe bias confirmed" />
-        {checklist.filter((c) => c.text.trim()).length === 0 && <p className="text-sm text-warn">With no checklist items, nothing is enforced when you log a trade.</p>}
-        <LineList label="Hard rules: you mark each one followed or broken on every trade" items={rules} onChange={setRules} placeholder="e.g. Never move the stop loss" />
+        <LineList label="Checklist: tick each item you confirmed. Unticked items are saved as missing" items={checklist} onChange={setChecklist} placeholder="e.g. Higher-timeframe bias confirmed" />
+        {checklist.filter((c) => c.text.trim()).length === 0 && <p className="text-sm text-warn">With no checklist items, there is nothing to confirm when you log a trade.</p>}
+        <LineList label="Hard rules: mark each one followed or broken on every trade" items={rules} onChange={setRules} placeholder="e.g. Never move the stop loss" />
       </div>
       <div className="card space-y-4">
         <span className="label" style={{ marginBottom: 0 }}>Example screenshots</span>
